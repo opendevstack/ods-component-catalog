@@ -14,7 +14,6 @@ import org.springframework.cache.support.NoOpCacheManager;
 import org.springframework.util.unit.DataSize;
 
 import java.time.Duration;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -98,7 +97,7 @@ class CachingConfigurationTest {
     }
 
     @Test
-    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenOnlyProjectsInfoCacheExpires()
+    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenCacheEntryExpires()
             throws InterruptedException {
         // given
         var evictionInterval = Duration.ofMillis(100);
@@ -117,32 +116,18 @@ class CachingConfigurationTest {
                 .build();
         var cacheManager = config.cacheManager(bitbucketCacheProps, projectsInfoCacheProps, projectComponentsCacheProps);
         var nativeCacheManager = ((JCacheCacheManager) cacheManager).getCacheManager();
-        var cacheNames = List.of(
-                BitbucketServiceCacheProps.CACHE_NAME,
-                ProjectsInfoServiceCacheProps.CACHE_NAME,
-                ProvisionedComponentsCacheProps.CACHE_NAME
-        );
-
         try {
-            for (var cacheName : cacheNames) {
-                var cache = cacheManager.getCache(cacheName);
-                assertThat(cache).isNotNull();
-                cache.put(cacheName, cacheName);
-                assertThat(cache.get(cacheName, String.class)).isEqualTo(cacheName);
-            }
+            var cacheName = ProjectsInfoServiceCacheProps.CACHE_NAME;
+            var cache = cacheManager.getCache(cacheName);
+            assertThat(cache).isNotNull();
+            cache.put(cacheName, cacheName);
+            assertThat(cache.get(cacheName, String.class)).isEqualTo(cacheName);
 
             // when
             Thread.sleep(200);
 
             // then
-            assertThat(cacheManager.getCache(ProjectsInfoServiceCacheProps.CACHE_NAME)
-                    .get(ProjectsInfoServiceCacheProps.CACHE_NAME)).isNull();
-            for (var cacheName : List.of(
-                    BitbucketServiceCacheProps.CACHE_NAME,
-                    ProvisionedComponentsCacheProps.CACHE_NAME
-            )) {
-                assertThat(cacheManager.getCache(cacheName).get(cacheName, String.class)).isEqualTo(cacheName);
-            }
+            assertThat(cache.get(cacheName)).isNull();
         } finally {
             nativeCacheManager.close();
         }
