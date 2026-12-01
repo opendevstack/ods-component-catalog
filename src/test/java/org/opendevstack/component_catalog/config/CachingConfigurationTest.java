@@ -68,7 +68,6 @@ class CachingConfigurationTest {
         var catalogsCollectionCacheProps = BitbucketServiceCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(100))
-                .evictionInterval(Duration.ofMinutes(120))
                 .build();
         var projectsInfoServiceCacheProps = ProjectsInfoServiceCacheProps.builder()
                 .enabled(true)
@@ -78,7 +77,6 @@ class CachingConfigurationTest {
         var projectComponentsCacheProps = ProvisionedComponentsCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(100))
-                .evictionInterval(Duration.ofMinutes(120))
                 .build();
 
         // when
@@ -100,13 +98,13 @@ class CachingConfigurationTest {
     }
 
     @Test
-    void givenCachesWithEvictionInterval_whenEntryExpires_thenAllCachesExpireEntries() throws InterruptedException {
+    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenOnlyProjectsInfoCacheExpires()
+            throws InterruptedException {
         // given
         var evictionInterval = Duration.ofMillis(100);
         var bitbucketCacheProps = BitbucketServiceCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(1))
-                .evictionInterval(evictionInterval)
                 .build();
         var projectsInfoCacheProps = ProjectsInfoServiceCacheProps.builder()
                 .enabled(true)
@@ -116,7 +114,6 @@ class CachingConfigurationTest {
         var projectComponentsCacheProps = ProvisionedComponentsCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(1))
-                .evictionInterval(evictionInterval)
                 .build();
         var cacheManager = config.cacheManager(bitbucketCacheProps, projectsInfoCacheProps, projectComponentsCacheProps);
         var nativeCacheManager = ((JCacheCacheManager) cacheManager).getCacheManager();
@@ -138,8 +135,13 @@ class CachingConfigurationTest {
             Thread.sleep(200);
 
             // then
-            for (var cacheName : cacheNames) {
-                assertThat(cacheManager.getCache(cacheName).get(cacheName)).isNull();
+            assertThat(cacheManager.getCache(ProjectsInfoServiceCacheProps.CACHE_NAME)
+                    .get(ProjectsInfoServiceCacheProps.CACHE_NAME)).isNull();
+            for (var cacheName : List.of(
+                    BitbucketServiceCacheProps.CACHE_NAME,
+                    ProvisionedComponentsCacheProps.CACHE_NAME
+            )) {
+                assertThat(cacheManager.getCache(cacheName).get(cacheName, String.class)).isEqualTo(cacheName);
             }
         } finally {
             nativeCacheManager.close();

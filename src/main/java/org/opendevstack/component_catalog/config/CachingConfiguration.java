@@ -46,15 +46,11 @@ public class CachingConfiguration implements CacheEventListener<Object, Object> 
             return new NoOpCacheManager();
         }
 
-        var bitbucketServiceEhCacheConfig = buildBitbucketServiceCacheConfig(
-                bitbucketCacheConfig.getMaxSize().toMegabytes(),
-                bitbucketCacheConfig.getEvictionInterval().toMillis());
+        var bitbucketServiceEhCacheConfig = buildBitbucketServiceCacheConfig(bitbucketCacheConfig.getMaxSize().toMegabytes());
         var projectsInfoServiceEhCacheConfig = buildProjectsInfoServiceCacheConfig(
                 projectsInfoServiceCacheConfig.getMaxSize().toMegabytes(),
                 projectsInfoServiceCacheConfig.getEvictionInterval().toMillis());
-        var provisionedComponentsEhCacheConfig = buildProjectComponentsCacheConfig(
-                provisionedComponentsCacheConfig.getMaxSize().toMegabytes(),
-                provisionedComponentsCacheConfig.getEvictionInterval().toMillis());
+        var provisionedComponentsEhCacheConfig = buildProjectComponentsCacheConfig(provisionedComponentsCacheConfig.getMaxSize().toMegabytes());
 
         var ehCaches = new HashMap<String, CacheConfiguration<?, ?>>();
         if (bitbucketCacheConfig.isEnabled()) {
@@ -81,12 +77,12 @@ public class CachingConfiguration implements CacheEventListener<Object, Object> 
         return new JCacheCacheManager(cacheManager);
     }
 
-    private Map<String, CacheConfiguration<?, ?>> buildBitbucketServiceCacheConfig(long cacheSize, long evictionInterval) {
+    private Map<String, CacheConfiguration<?, ?>> buildBitbucketServiceCacheConfig(long cacheSize) {
         // NOTE: heap tier is used instead of offheap because cached values (Optional, Pair, etc.)
         // are not Serializable, which is required by EHCache's offheap tier.
         // cacheSize is in MB; we convert to an approximate number of entries (assuming ~10KB per entry on average).
         long maxEntries = Math.max(100, cacheSize * 1024 * 1024 / 10_000);
-        return ehCachesConfig(maxEntries, evictionInterval, BitbucketServiceCacheProps.CACHE_NAME);
+        return ehCachesConfig(maxEntries, BitbucketServiceCacheProps.CACHE_NAME);
     }
 
     private Map<String, CacheConfiguration<?, ?>> buildProjectsInfoServiceCacheConfig(long cacheSize, long evictionInterval) {
@@ -97,12 +93,12 @@ public class CachingConfiguration implements CacheEventListener<Object, Object> 
         return ehCachesConfig(maxEntries, evictionInterval, ProjectsInfoServiceCacheProps.CACHE_NAME);
     }
 
-    private Map<String, CacheConfiguration<?, ?>> buildProjectComponentsCacheConfig(long cacheSize, long evictionInterval) {
+    private Map<String, CacheConfiguration<?, ?>> buildProjectComponentsCacheConfig(long cacheSize) {
         // NOTE: heap tier is used instead of offheap because cached values (Optional, Pair, etc.)
         // are not Serializable, which is required by EHCache's offheap tier.
         // cacheSize is in MB; we convert to an approximate number of entries (assuming ~10KB per entry on average).
         long maxEntries = Math.max(1500, cacheSize * 1024 * 1024 / 10_000);
-        return ehCachesConfig(maxEntries, evictionInterval, ProvisionedComponentsCacheProps.CACHE_NAME);
+        return ehCachesConfig(maxEntries, ProvisionedComponentsCacheProps.CACHE_NAME);
     }
 
     private Map<String, CacheConfiguration<?, ?>> ehCachesConfig(long maxEntries, long evictionInterval, String cacheName) {
@@ -118,6 +114,24 @@ public class CachingConfiguration implements CacheEventListener<Object, Object> 
         var ehCacheConfig = CacheConfigurationBuilder
                 .newCacheConfigurationBuilder(Object.class, Object.class, ehPoolsBuilder)
                 .withExpiry(ExpiryPolicyBuilder.timeToLiveExpiration(Duration.ofMillis(evictionInterval)))
+                .withService(ehEventListenerConfig)
+                .build();
+
+        return Map.of(cacheName, ehCacheConfig);
+    }
+
+    private Map<String, CacheConfiguration<?, ?>> ehCachesConfig(long maxEntries, String cacheName) {
+        var ehPoolsBuilder = ResourcePoolsBuilder
+                .newResourcePoolsBuilder()
+                .heap(maxEntries, ENTRIES);
+
+        var ehEventListenerConfig = CacheEventListenerConfigurationBuilder
+                .newEventListenerConfiguration(this, EXPIRED, REMOVED, EVICTED)
+                .unordered()
+                .asynchronous();
+
+        var ehCacheConfig = CacheConfigurationBuilder
+                .newCacheConfigurationBuilder(Object.class, Object.class, ehPoolsBuilder)
                 .withService(ehEventListenerConfig)
                 .build();
 
