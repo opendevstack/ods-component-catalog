@@ -15,6 +15,7 @@ import org.springframework.util.unit.DataSize;
 
 import java.time.Duration;
 
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -67,7 +68,6 @@ class CachingConfigurationTest {
         var catalogsCollectionCacheProps = BitbucketServiceCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(100))
-                .evictionInterval(Duration.ofMinutes(120))
                 .build();
         var projectsInfoServiceCacheProps = ProjectsInfoServiceCacheProps.builder()
                 .enabled(true)
@@ -77,7 +77,6 @@ class CachingConfigurationTest {
         var projectComponentsCacheProps = ProvisionedComponentsCacheProps.builder()
                 .enabled(true)
                 .maxSize(DataSize.ofMegabytes(100))
-                .evictionInterval(Duration.ofMinutes(120))
                 .build();
 
         // when
@@ -91,7 +90,45 @@ class CachingConfigurationTest {
         assertThat(cacheManager).isInstanceOf(JCacheCacheManager.class);
 
         var nativeCacheManager = ((JCacheCacheManager) cacheManager).getCacheManager();
-        assertThat(nativeCacheManager).isNotNull();
+        try {
+            assertThat(nativeCacheManager).isNotNull();
+        } finally {
+            nativeCacheManager.close();
+        }
+    }
+
+    @Test
+    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenCacheEntryExpires() {
+        // given
+        var evictionInterval = Duration.ofMillis(100);
+        var bitbucketCacheProps = BitbucketServiceCacheProps.builder()
+                .enabled(true)
+                .maxSize(DataSize.ofMegabytes(1))
+                .build();
+        var projectsInfoCacheProps = ProjectsInfoServiceCacheProps.builder()
+                .enabled(true)
+                .maxSize(DataSize.ofMegabytes(1))
+                .evictionInterval(evictionInterval)
+                .build();
+        var projectComponentsCacheProps = ProvisionedComponentsCacheProps.builder()
+                .enabled(true)
+                .maxSize(DataSize.ofMegabytes(1))
+                .build();
+        var cacheManager = config.cacheManager(bitbucketCacheProps, projectsInfoCacheProps, projectComponentsCacheProps);
+        var nativeCacheManager = ((JCacheCacheManager) cacheManager).getCacheManager();
+        try {
+            var cacheName = ProjectsInfoServiceCacheProps.CACHE_NAME;
+            var cache = cacheManager.getCache(cacheName);
+            assertThat(cache).isNotNull();
+            cache.put(cacheName, cacheName);
+            assertThat(cache.get(cacheName, String.class)).isEqualTo(cacheName);
+
+            // then
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(cache.get(cacheName)).isNull());
+        } finally {
+            nativeCacheManager.close();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -115,4 +152,3 @@ class CachingConfigurationTest {
         // then: no exception is thrown
     }
 }
-

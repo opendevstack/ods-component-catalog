@@ -134,8 +134,6 @@ public class ApplicationPropertiesConfiguration {
         @Builder.Default
         private boolean enabled = true;
         private DataSize maxSize;
-        @DurationUnit(ChronoUnit.MINUTES) // default units, e.g. 5 -> 5m (minutes)
-        private Duration evictionInterval;
     }
 
     @Builder // useful for unit testing
@@ -171,8 +169,6 @@ public class ApplicationPropertiesConfiguration {
         @Builder.Default
         private boolean enabled = true;
         private DataSize maxSize;
-        @DurationUnit(ChronoUnit.MINUTES) // default units, e.g. 5 -> 5m (minutes)
-        private Duration evictionInterval;
     }
 
     @Builder
