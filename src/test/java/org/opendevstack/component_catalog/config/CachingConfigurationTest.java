@@ -15,6 +15,7 @@ import org.springframework.util.unit.DataSize;
 
 import java.time.Duration;
 
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -97,8 +98,7 @@ class CachingConfigurationTest {
     }
 
     @Test
-    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenCacheEntryExpires()
-            throws InterruptedException {
+    void givenProjectsInfoCacheWithEvictionInterval_whenEntryExpires_thenCacheEntryExpires() {
         // given
         var evictionInterval = Duration.ofMillis(100);
         var bitbucketCacheProps = BitbucketServiceCacheProps.builder()
@@ -123,11 +123,9 @@ class CachingConfigurationTest {
             cache.put(cacheName, cacheName);
             assertThat(cache.get(cacheName, String.class)).isEqualTo(cacheName);
 
-            // when
-            Thread.sleep(200);
-
             // then
-            assertThat(cache.get(cacheName)).isNull();
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(cache.get(cacheName)).isNull());
         } finally {
             nativeCacheManager.close();
         }
