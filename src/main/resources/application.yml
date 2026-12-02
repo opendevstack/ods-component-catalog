@@ -53,6 +53,7 @@ component-catalog:
   caching:
     bitbucket-service-cache:
       enabled: true
+      eviction-interval: ${CACHING_BITBUCKET_SERVICE_CACHE_EVICTION_INTERVAL}
       max-size: ${CACHING_BITBUCKET_SERVICE_CACHE_MAX_SIZE}
     projects-info-service-cache:
       enabled: true
